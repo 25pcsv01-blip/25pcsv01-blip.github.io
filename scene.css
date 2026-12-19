@@ -1,0 +1,29 @@
+/* Styles for the 3D version. Everything is scoped to .has3d, which scene.js sets only when WebGL works. */
+#world{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;display:block;pointer-events:none}
+.has3d{background:var(--bg)}
+.has3d body{background:transparent}
+
+.has3d header,.has3d section,.has3d .honours,.has3d footer,.has3d figcaption{
+  background:color-mix(in srgb,var(--surface) 78%,transparent);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:0 24px 60px -30px rgb(0 0 0/.45)}
+.has3d header{border-radius:14px;padding:clamp(24px,4vw,44px) 16px;margin-bottom:28vh;border:1px solid var(--line)}
+.has3d h1{text-shadow:0 1px 0 var(--gold-soft),0 2px 0 var(--gold-soft),0 3px 0 var(--gold-soft),0 14px 24px rgb(0 0 0/.25)}
+.has3d section{border-radius:14px;border:1px solid var(--line);padding:32px clamp(16px,4vw,32px);margin-bottom:22vh}
+.has3d section.awards{border-top:1px solid var(--line);padding-top:32px}
+.has3d footer{border-radius:0 0 14px 14px;padding-bottom:20px}
+.has3d .honours{margin-bottom:12vh;perspective:700px}
+
+/* The flat figure becomes a clear window onto the 3D plan. */
+.has3d .plot{height:min(68vh,560px);background:transparent;border:0;outline:0}
+.has3d .plot svg,.has3d .plot .wp{visibility:hidden}
+.has3d .plot svg{height:100%}
+.has3d figure{margin-bottom:22vh}
+.has3d figcaption{border-radius:10px;padding:10px 14px}
+
+.has3d .honour,.has3d .focus li,.has3d .stack li{transition:transform .18s ease-out;transform-style:preserve-3d;will-change:transform}
+.has3d .stack li,.has3d .focus li{border:1px solid var(--line);border-radius:10px;padding:16px 18px;
+  background:color-mix(in srgb,var(--surface) 85%,transparent)}
+
+@media (max-width:640px){.has3d header{margin-bottom:22vh}}
+@media print{#world{display:none}}
