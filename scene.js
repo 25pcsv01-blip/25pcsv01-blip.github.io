@@ -139,9 +139,9 @@ function label(title, sub, pos) {
     g.textAlign = 'center';
     g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = halo;
     g.font = '600 76px "Cormorant Garamond", Georgia, serif';
-    g.strokeText(title, 256, 90); g.fillStyle = ink; g.fillText(title, 256, 90);
+    g.strokeText(title, 256, 90, 496); g.fillStyle = ink; g.fillText(title, 256, 90, 496);
     g.font = 'italic 46px "Cormorant Garamond", Georgia, serif';
-    g.strokeText(sub, 256, 148); g.fillStyle = muted; g.fillText(sub, 256, 148);
+    g.strokeText(sub, 256, 148, 496); g.fillStyle = muted; g.fillText(sub, 256, 148, 496);
     texture.needsUpdate = true;
   });
 }
@@ -254,8 +254,8 @@ function institute(g, columns, floors) {
   add(g, new THREE.ExtrudeGeometry(gable, { depth: 1.1, bevelEnabled: false }), roof, 0, top, -0.55);
   return top + 0.5;
 }
-institute(place(85, 440, 1, 0.3), 4, 1);
-institute(place(585, 420, 1, -0.1), 5, 1);
+institute(place(40, 250, 1, 0.3), 4, 1);
+institute(place(590, 40, 1, -0.1), 5, 1);
 const spire = place(900, 215, 1, -0.45);
 const spireTop = institute(spire, 4, 2);
 tube(spire, 0.03, 0.03, 0.8, steel, 0, spireTop + 0.3, 0);
@@ -292,7 +292,7 @@ add(joint, new THREE.IcosahedronGeometry(0.15), glass, 0, 0.95, 0);
 const lines = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
 swatch.push([lines, '#2a5ea8', '#7fd4ff']);
 const heads = [], scans = [], trees = [], rotors = [];
-[[30, 90], [480, -20], [720, 455]].forEach(([x, y]) => {
+[[30, 90], [480, -20], [900, 450]].forEach(([x, y]) => {
   const rig = place(x, y);
   [0, 1, 2].forEach(i => {
     const a = i * Math.PI * 2 / 3;
@@ -377,6 +377,102 @@ for (let i = 0; i < verts.count; i++) {
 land.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(verts.count * 3), 3));
 const hills = add(models, land, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
 
+// ---------- computer vision, spatial intelligence and world models ----------
+const research = [];   // functions of time
+const edgeLine = new THREE.LineBasicMaterial();
+const boxLine = new THREE.LineBasicMaterial();
+swatch.push([edgeLine, '#a07d34', '#d4b46c'], [boxLine, '#b4301f', '#ff8a6a']);
+const frameOf = (parent, w, h, d, x, y, z, material = edgeLine) => {
+  const f = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), material);
+  f.position.set(x, y, z);
+  parent.add(f);
+  return f;
+};
+const wire = (parent, pts, material = edgeLine) =>
+  parent.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), material));
+const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Computer vision: a camera, the image it forms pixel by pixel, and what it detects.
+const vision = place(215, 505, 0.95, 0.2);
+box(vision, 0.8, 0.55, 0.6, steel, -1.7, 1.2, 0.9);
+tube(vision, 0.2, 0.24, 0.35, glass, -1.7, 1.2, 0.45).rotation.x = Math.PI / 2;
+tube(vision, 0.04, 0.06, 0.95, wood, -1.7, 0.47, 0.9);
+const tones = [paint('#cfe3f2', '#1f3a66'), paint('#8fbcd9', '#2f5c8f'), paint('#7fae72', '#3f8f7a'), paint('#d9a441', '#ffb050'), paint('#b4553f', '#d9705a')];
+// A tiny street picture: sky, a tree on the left, a car on the right.
+const picture = ['0000000000', '0220000000', '2222000000', '0220004440', '0110044444', '1111111111'];
+picture.forEach((row, r) => [...row].forEach((ch, c) => {
+  box(vision, 0.27, 0.27, 0.08 + (+ch) * 0.03, tones[+ch], (c - 4.5) * 0.29, 2.05 - r * 0.29, -0.9);
+}));
+frameOf(vision, 1.2, 1.15, 0.35, -0.87, 1.33, -0.85, boxLine);
+frameOf(vision, 1.5, 0.66, 0.35, 0.72, 0.92, -0.85, boxLine);
+wire(vision, [[-1.45, 2.2], [1.45, 2.2], [1.45, 0.45], [-1.45, 0.45]].flatMap(([x, y]) => [P3(-1.7, 1.2, 0.45), P3(x, y, -0.9)]));
+const scanBar = box(vision, 0.05, 1.8, 0.05, accent, 0, 1.33, -0.7);
+research.push(t => { scanBar.position.x = Math.sin(t * 1.1) * 1.4; });
+label('Computer vision', 'seeing', vision.position.clone().add(P3(0, 3.2, 0)));
+
+// Spatial intelligence: a room rebuilt in 3D, with a box round each object and the relations between them.
+const room = place(455, 515, 0.9, 0);
+box(room, 3.4, 0.08, 2.4, stone, 0, 0.04, 0);
+box(room, 3.4, 1.3, 0.07, stone, 0, 0.7, -1.2);
+box(room, 0.07, 1.3, 2.4, stone, -1.7, 0.7, 0);
+box(room, 0.9, 0.08, 0.6, wood, -0.6, 0.62, -0.2);
+[[-1, -0.45], [-0.2, -0.45], [-1, 0.05], [-0.2, 0.05]].forEach(([x, z]) => box(room, 0.07, 0.56, 0.07, wood, x, 0.33, z));
+const thing = add(room, new THREE.IcosahedronGeometry(0.18), accent, -0.6, 0.86, -0.2);
+box(room, 0.5, 0.1, 0.5, leaf, 0.8, 0.45, 0.35);
+box(room, 0.5, 0.6, 0.1, leaf, 0.8, 0.75, 0.58);
+box(room, 0.4, 0.3, 0.4, leaf, 0.8, 0.23, 0.35);
+box(room, 0.6, 1.0, 0.35, steel, 1.1, 0.58, -0.9);
+const found = [[-0.6, 0.45, -0.2, 1.05, 0.75, 0.75], [-0.6, 0.93, -0.2, 0.45, 0.45, 0.45], [0.8, 0.57, 0.4, 0.65, 1, 0.65], [1.1, 0.58, -0.9, 0.75, 1.1, 0.5]];
+const graph = found.map(([x, y, z, w, h, d], i) => {
+  frameOf(room, w, h, d, x, y, z, boxLine);
+  const node = P3(x, 2 + (i % 2) * 0.45, z);
+  wire(room, [P3(x, y + h / 2, z), node]);
+  add(room, new THREE.SphereGeometry(0.11, 14, 10), accent, node.x, node.y, node.z);
+  return node;
+});
+const relations = [[0, 1], [0, 2], [2, 3], [1, 3], [0, 3]];
+wire(room, relations.flatMap(([a, b]) => [graph[a], graph[b]]));
+const sensed = relations.map(() => add(room, new THREE.SphereGeometry(0.055, 8, 6), glass));
+research.push(t => {
+  sensed.forEach((s, i) => s.position.copy(graph[relations[i][0]]).lerp(graph[relations[i][1]], (t * 0.5 + i * 0.2) % 1));
+  thing.rotation.y = t;
+});
+label('Spatial intelligence', '3D understanding', room.position.clone().add(P3(0, 3.5, 0)));
+
+// World model: from the present state, the model imagines the next ones.
+const dream = place(745, 500, 0.95, -0.2);
+const futures = [0, 1, 2].map(i => {
+  const w = new THREE.Group();
+  w.position.set((i - 1) * 1.75, 0.75, 0);
+  dream.add(w);
+  tube(w, 0.75, 0.6, 0.18, stone, 0, 0, 0, 28);
+  [[-0.35, -0.25, 0.35], [0.3, -0.35, 0.22], [-0.15, 0.38, 0.18]].forEach(([x, z, h]) => box(w, 0.2, h, 0.2, leaf, x, 0.09 + h / 2, z));
+  const bot = box(w, 0.2, 0.14, 0.24, accent, -0.3 + i * 0.3, 0.2, 0.12);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.75, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 - i * 0.08, depthWrite: false, side: THREE.DoubleSide }));
+  swatch.push([dome.material, '#3f8fc4', '#6fd0ff']);
+  dome.position.y = 0.09;
+  w.add(dome);
+  wire(w, Array.from({ length: 24 }, (_, k) => {
+    const a = Math.floor((k + 1) / 2) / 12 * Math.PI * 2;
+    return P3(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75);
+  }));
+  tube(dream, 0.05, 0.08, 0.66, wood, w.position.x, 0.33, 0, 8);
+  if (i < 2) add(dream, new THREE.ConeGeometry(0.09, 0.26, 10), accent, (i - 0.5) * 1.75, 1.45, 0).rotation.z = -Math.PI / 2;
+  return { w, bot, i };
+});
+const thought = add(dream, new THREE.SphereGeometry(0.09, 12, 8), glass);
+research.push(t => {
+  futures.forEach(({ w, bot, i }) => {
+    w.position.y = 0.75 + Math.sin(t * 1.1 - i * 1.2) * 0.07;
+    bot.position.x = -0.3 + i * 0.3 + Math.sin(t * 1.1 - i * 1.2) * 0.07;
+  });
+  const u = (t * 0.4) % 1;
+  thought.position.set(-1.75 + u * 3.5, 1.45 + Math.abs(Math.sin(u * Math.PI * 2)) * 0.45, 0);
+});
+label('World model', 'imagining what comes next', dream.position.clone().add(P3(0, 2.7, 0)));
+research.forEach(f => f(0));
+
 function paintModels(dark) {
   swatch.forEach(([m, light, night]) => m.color.set(dark ? night : light));
   const shades = (dark ? ['#16233f', '#2b4a7c', '#4d8fa8', '#d8e6ff'] : ['#d9d2b8', '#8fae78', '#b08f6a', '#ffffff'])
@@ -423,7 +519,7 @@ function applyTheme() {
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const views = {
   hero:     { pos: V(-4, 8.5, 13.5),  look: V(0, -2.4, 2.6) },
-  overview: { pos: V(0, 12.5, 10.5),  look: V(0, 0, 0.4) },
+  overview: { pos: V(0, 14.5, 13),    look: V(0, 0, 1.5) },
   follow:   { pos: V(-2.5, 4.2, 7),   look: V(2.4, 0.4, -0.8) },
   goal:     { pos: V(4.5, 5, 5.5),    look: V(7.2, 1.2, -2.4) },
 };
@@ -504,6 +600,7 @@ function moveScenery(t, dt) {
   gem.rotation.y = t * 1.8;
   rings.forEach((r, i) => { r.scale.setScalar(1.15 + Math.sin(t * 2 + i * 2) * 0.18); });
   dust.rotation.y = t * 0.04;
+  research.forEach(f => f(t));
 }
 function step() {
   const dt = Math.min(clock.getDelta(), 0.05);
