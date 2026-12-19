@@ -204,7 +204,7 @@ const dust = new THREE.Points(
   new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dustPos, 3)), mat.dust);
 scene.add(dust);
 
-// ---------- 3D scenery: solid models that tell the story, standing still ----------
+// ---------- 3D scenery: solid models that tell the story ----------
 const models = new THREE.Group();
 scene.add(models);
 const swatch = [];   // [material, light colour, dark colour]
@@ -259,7 +259,7 @@ institute(place(585, 420, 1, -0.1), 5, 1);
 const spire = place(900, 215, 1, -0.45);
 const spireTop = institute(spire, 4, 2);
 tube(spire, 0.03, 0.03, 0.8, steel, 0, spireTop + 0.3, 0);
-add(spire, new THREE.OctahedronGeometry(0.17), accent, 0, spireTop + 0.8, 0);
+const beacon = add(spire, new THREE.OctahedronGeometry(0.17), accent, 0, spireTop + 0.8, 0);
 
 // Graduation cap above the goal.
 const cap = place(890, 100, 1.15, 0.6);
@@ -272,12 +272,15 @@ add(cap, new THREE.ConeGeometry(0.08, 0.2, 10), accent, 0.55, 2.16, 0.2);
 const arm = place(285, 55, 1.15, 0.5);
 tube(arm, 0.5, 0.6, 0.28, steel, 0, 0.14, 0, 32);
 let joint = arm;
+const joints = [];
 [[1.3, -0.45], [1.1, 1.15], [0.6, 1.0]].forEach(([len, bend]) => {
   add(joint, new THREE.SphereGeometry(0.2, 20, 14), accent, 0, joint === arm ? 0.35 : joint.userData.len, 0);
   const next = new THREE.Group();
   next.position.y = joint === arm ? 0.35 : joint.userData.len;
   next.rotation.z = bend;
   next.userData.len = len;
+  next.userData.bend = bend;
+  joints.push(next);
   box(next, 0.22, len, 0.22, stone, 0, len / 2, 0);
   joint.add(next);
   joint = next;
@@ -288,6 +291,7 @@ add(joint, new THREE.IcosahedronGeometry(0.15), glass, 0, 0.95, 0);
 // Camera rigs on tripods looking at the plan, with their view frustums.
 const lines = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
 swatch.push([lines, '#2a5ea8', '#7fd4ff']);
+const heads = [], scans = [], trees = [], rotors = [];
 [[30, 90], [480, -20], [720, 455]].forEach(([x, y]) => {
   const rig = place(x, y);
   [0, 1, 2].forEach(i => {
@@ -305,10 +309,12 @@ swatch.push([lines, '#2a5ea8', '#7fd4ff']);
   const pts = corners.flatMap((c, i) => [tip, c, c, corners[(i + 1) % 4]]);
   head.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), lines));
   head.lookAt(new THREE.Vector3(0, 0.3, 0));
+  heads.push(head);
 });
 
 // Scanned objects as dense coloured point clouds, each in a detection box.
 function scan(g, geo, h) {
+  scans.push(g);
   const src = geo.toNonIndexed().attributes.position;
   const pos = [], col = [], c = new THREE.Color();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
@@ -344,6 +350,7 @@ add(drone, new THREE.SphereGeometry(0.11, 16, 12), glass, 0, 2.47, 0.12);
   box(drone, 0.66, 0.05, 0.07, steel, x * 0.24, 2.62, z * 0.24).rotation.y = -x * z * Math.PI / 4;
   tube(drone, 0.06, 0.06, 0.14, accent, x * 0.47, 2.68, z * 0.47);
   add(drone, new THREE.TorusGeometry(0.28, 0.022, 8, 40), accent, x * 0.47, 2.76, z * 0.47).rotation.x = Math.PI / 2;
+  rotors.push(box(drone, 0.52, 0.015, 0.05, accent, x * 0.47, 2.76, z * 0.47));
 });
 
 // Trees around the edges, for depth.
@@ -355,6 +362,7 @@ for (let i = 0; i < 70; i++) {
   tube(g, 0.07, 0.1, 0.4, wood, 0, 0.2, 0, 7);
   add(g, new THREE.ConeGeometry(0.45, 0.8, 7), leaf, 0, 0.75, 0);
   add(g, new THREE.ConeGeometry(0.34, 0.65, 7), leaf, 0, 1.15, 0);
+  trees.push(g);
 }
 
 // Mountains around the plan: a potential-field landscape, flat where the robot drives.
@@ -477,6 +485,26 @@ function placeRobot() {
 function render() {
   if (stops.length) renderer.render(scene, camera);
 }
+// Gentle movement of the scenery.
+function moveScenery(t, dt) {
+  rotors.forEach((r, i) => { r.rotation.y += dt * (i % 2 ? -22 : 22); });
+  drone.position.y = Math.sin(t * 1.5) * 0.3;
+  drone.rotation.y = 0.7 + Math.sin(t * 0.5) * 0.8;
+  joints.forEach((j, i) => { j.rotation.z = j.userData.bend + Math.sin(t * 0.9 + i * 1.4) * 0.28; });
+  arm.rotation.y = 0.5 + Math.sin(t * 0.45) * 0.7;
+  heads.forEach((h, i) => { h.rotateY(Math.cos(t * 0.8 + i * 2) * dt * 0.3); });
+  scans.forEach((s, i) => { s.rotation.y += dt * (i ? -0.5 : 0.5); });
+  trees.forEach((g, i) => { g.rotation.z = Math.sin(t * 1.3 + i) * 0.045; });
+  cap.position.y = Math.sin(t * 1.2) * 0.18;
+  cap.rotation.y += dt * 0.6;
+  beacon.rotation.y += dt * 2;
+  gyro[0].rotation.x = t * 1.2;
+  gyro[1].rotation.y = t * 1.5;
+  gyro[2].rotation.x = gyro[2].rotation.y = t;
+  gem.rotation.y = t * 1.8;
+  rings.forEach((r, i) => { r.scale.setScalar(1.15 + Math.sin(t * 2 + i * 2) * 0.18); });
+  dust.rotation.y = t * 0.04;
+}
 function step() {
   const dt = Math.min(clock.getDelta(), 0.05);
   aim();
@@ -488,8 +516,8 @@ function step() {
     if (moving) wheels.forEach(w => { w.rotation.x += dt * 9; });
     fov.rotation.y = Math.sin(driveTime * 2.4) * 0.5;
     placeRobot();
+    moveScenery(driveTime, dt);
   }
-  // The scenery stays still: only scrolling and the pointer change the view.
   want.pos.x += mouse.x * 1.6;
   want.pos.y -= mouse.y * 1.0;
   const k = 1 - Math.exp(-dt * 3.5);
@@ -553,10 +581,10 @@ if (!reduced) {
   const button = document.createElement('button');
   button.type = 'button';
   button.id = 'pause';
-  button.textContent = 'Pause robot';
+  button.textContent = 'Pause animation';
   button.addEventListener('click', () => {
     paused = !paused;
-    button.textContent = paused ? 'Start robot' : 'Pause robot';
+    button.textContent = paused ? 'Play animation' : 'Pause animation';
   });
   document.body.appendChild(button);
 }
