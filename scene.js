@@ -62,6 +62,7 @@ const polys = [
   [[610,215],[720,185],[755,280],[650,320]],
   [[760,40],[830,70],[790,140],[725,110]],
 ];
+const blocks = [];
 polys.forEach((poly, i) => {
   const shape = new THREE.Shape(poly.map(([x, y]) => { const p = at(x, y); return new THREE.Vector2(p.x, -p.z); }));
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -71,6 +72,7 @@ polys.forEach((poly, i) => {
   const block = new THREE.Mesh(geo, mat.block);
   block.castShadow = block.receiveShadow = true;
   block.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), mat.edge));
+  blocks.push(block);
   scene.add(block);
 });
 
@@ -202,6 +204,127 @@ const dust = new THREE.Points(
   new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dustPos, 3)), mat.dust);
 scene.add(dust);
 
+// ---------- show effects: everything here moves, and can be paused ----------
+let paused = false, clockTime = 0;
+const fx = new THREE.Group();
+scene.add(fx);
+
+const glowCanvas = document.createElement('canvas');
+glowCanvas.width = glowCanvas.height = 64;
+const gc = glowCanvas.getContext('2d');
+const grad = gc.createRadialGradient(32, 32, 0, 32, 32, 32);
+grad.addColorStop(0, 'rgba(255,255,255,1)');
+grad.addColorStop(0.35, 'rgba(255,255,255,.55)');
+grad.addColorStop(1, 'rgba(255,255,255,0)');
+gc.fillStyle = grad;
+gc.fillRect(0, 0, 64, 64);
+const glowMap = new THREE.CanvasTexture(glowCanvas);
+
+const tinted = [];   // [material, hue] pairs, recoloured for each theme
+const tint = (material, hue) => { tinted.push([material, hue]); return material; };
+const flat = hue => tint(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), hue);
+const spark = (hue, size, opacity = 1) => {
+  const s = new THREE.Sprite(tint(new THREE.SpriteMaterial({ map: glowMap, transparent: true, opacity, depthWrite: false }), hue));
+  s.scale.setScalar(size);
+  fx.add(s);
+  return s;
+};
+
+// Comets racing along the whole plan.
+const route = new THREE.CurvePath();
+route.add(done);
+route.add(todo);
+const comets = [0, 1, 2, 3, 4].map(n => ({
+  offset: n / 5,
+  tail: Array.from({ length: 18 }, (_, i) => spark(n / 5, 1.1 * (1 - i / 18) + 0.1, 1 - i / 18)),
+}));
+
+// Scan pulses spreading out from the robot, each waypoint and the goal.
+const ringGeo = new THREE.RingGeometry(0.9, 1, 72).rotateX(-Math.PI / 2);
+const pulses = [];
+[[null, 0.52], [at(80, 350), 0.08], [at(540, 265), 0.83], [at(890, 100), 0.13]].forEach(([pos, hue], k) => {
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(ringGeo, flat(hue));
+    if (pos) m.position.set(pos.x, 0.08, pos.z);
+    fx.add(m);
+    pulses.push({ m, follow: !pos, phase: i / 3 + k * 0.11, size: pos ? 3.2 : 5 });
+  }
+});
+
+// A sweeping sensor beam on the robot.
+const sweep = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40, 0, Math.PI / 5).rotateX(-Math.PI / 2), flat(0.5));
+fx.add(sweep);
+
+// Wireframe cameras and solids orbiting the plan.
+const shapes = [new THREE.IcosahedronGeometry(0.8), new THREE.OctahedronGeometry(0.75), new THREE.ConeGeometry(0.75, 1.2, 4),
+  new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.TorusKnotGeometry(0.45, 0.14, 48, 8), new THREE.DodecahedronGeometry(0.65)];
+const orbiters = Array.from({ length: 18 }, (_, i) => {
+  const m = new THREE.LineSegments(new THREE.WireframeGeometry(shapes[i % 6]), tint(new THREE.LineBasicMaterial({ transparent: true }), i / 18));
+  fx.add(m);
+  return { m, a: i / 18 * Math.PI * 2, r: 8 + (i % 3) * 2.6, y: 0.8 + (i % 4) * 1.3, v: (i % 2 ? -1 : 1) * (0.16 + (i % 3) * 0.07) };
+});
+
+// Giant tilted rings around the whole world.
+const halos = [11, 13, 15].map((r, i) => {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 8, 160), flat(0.55 + i * 0.16));
+  m.rotation.x = Math.PI / 2;
+  fx.add(m);
+  return m;
+});
+
+// Rising streams of coloured light.
+const streams = Array.from({ length: 240 }, (_, i) => ({
+  s: spark(i % 12 / 12, 0.16 + rand() * 0.22, 0.9), x: (rand() - 0.5) * 30, z: (rand() - 0.5) * 20, y: rand() * 11, v: 1 + rand() * 3.5,
+}));
+
+function paintFx(dark) {
+  const blend = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
+  tinted.forEach(([material, hue]) => {
+    material.color.setHSL(hue % 1, 1, dark ? 0.62 : 0.42);
+    material.blending = blend;
+    material.needsUpdate = true;
+  });
+}
+
+function animateFx(t) {
+  comets.forEach(c => c.tail.forEach((s, i) => {
+    const u = ((t * 0.16 + c.offset - i * 0.007) % 1 + 1) % 1;
+    s.position.copy(route.getPointAt(u));
+    s.position.y += 0.12;
+  }));
+  pulses.forEach(p => {
+    const u = (t * 0.45 + p.phase) % 1;
+    if (p.follow) p.m.position.set(robot.position.x, 0.1, robot.position.z);
+    p.m.scale.setScalar(0.3 + u * p.size);
+    p.m.material.opacity = (1 - u) * 0.9;
+  });
+  sweep.position.set(robot.position.x, 0.14, robot.position.z);
+  sweep.rotation.y = t * 2.6;
+  sweep.material.opacity = 0.42;
+  orbiters.forEach(o => {
+    const a = o.a + t * o.v;
+    o.m.position.set(Math.cos(a) * o.r, o.y + Math.sin(t * 1.4 + o.a) * 0.9, Math.sin(a) * o.r * 0.7);
+    o.m.rotation.set(t * 0.9 + o.a, t * 1.3, 0);
+  });
+  halos.forEach((m, i) => {
+    m.rotation.x = Math.PI / 2 + Math.sin(t * 0.5 + i * 2) * 0.35;
+    m.rotation.y = Math.cos(t * 0.4 + i) * 0.3;
+    m.material.opacity = 0.65;
+  });
+  streams.forEach(d => d.s.position.set(d.x + Math.sin(t + d.z) * 0.5, (d.y + t * d.v) % 11, d.z));
+  // Obstacles ride a wave and their edges cycle through colours.
+  blocks.forEach((b, i) => {
+    b.position.y = (1 + Math.sin(t * 2 - i * 1.1)) * 0.28;
+    b.scale.y = 1 + 0.45 * Math.sin(t * 1.6 + i * 1.7);
+  });
+  mat.edge.color.setHSL((t * 0.12) % 1, 1, 0.55);
+  mat.tree.color.setHSL((t * 0.08 + 0.5) % 1, 0.9, 0.55);
+  robot.scale.setScalar(1.7);
+  goal.scale.setScalar(1.5 + Math.sin(t * 2.5) * 0.25);
+  goal.position.y = 1.4 + Math.sin(t * 1.7) * 0.35;
+  beam.scale.x = beam.scale.z = 1 + Math.sin(t * 3) * 0.35;
+}
+
 // ---------- theme ----------
 function applyTheme() {
   const css = getComputedStyle(root);
@@ -228,13 +351,15 @@ function applyTheme() {
   grid.material.opacity = dark ? 0.6 : 0.8;
   scene.add(grid);
   labels.forEach(draw => draw(v('--ink'), v('--muted'), v('--bg')));
+  paintFx(dark);
+  mat.dust.size = 0.11;
   render();
 }
 
 // ---------- camera: each page section has its own viewpoint ----------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const views = {
-  hero:     { pos: V(-5, 9.5, 15),    look: V(0, 2.6, -1.5) },
+  hero:     { pos: V(-4, 8.5, 13.5),  look: V(0, -2.4, 2.6) },
   overview: { pos: V(0, 12.5, 10.5),  look: V(0, 0, 0.4) },
   follow:   { pos: V(-2.5, 4.2, 7),   look: V(2.4, 0.4, -0.8) },
   goal:     { pos: V(4.5, 5, 5.5),    look: V(7.2, 1.2, -2.4) },
@@ -296,29 +421,36 @@ function placeRobot() {
 function render() {
   if (stops.length) renderer.render(scene, camera);
 }
+const up = new THREE.Vector3(0, 1, 0);
 function step() {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!paused) clockTime += dt;
+  const t = clockTime;
   aim();
-  want.pos.x += mouse.x * 1.6;
-  want.pos.y -= mouse.y * 1.1;
+  // The camera keeps circling and breathing around the point it looks at.
+  want.pos.sub(want.look).applyAxisAngle(up, Math.sin(t * 0.32) * 0.55).multiplyScalar(1 + Math.sin(t * 0.55) * 0.12).add(want.look);
+  want.pos.x += mouse.x * 2.6;
+  want.pos.y -= mouse.y * 1.8;
   const k = 1 - Math.exp(-dt * 3.5);
   camera.position.lerp(want.pos, k);
   look.lerp(want.look, k);
   camera.lookAt(look);
 
-  tree.geometry.setDrawRange(0, Math.floor(Math.min(1, t / 3.5) * treePoints.length / 2) * 2);
-  // The robot drives the covered path, then stays at the current position.
-  const before = travelled;
-  travelled = Math.min(1, travelled + dt * 0.16);
-  wheels.forEach(w => { w.rotation.x += (travelled - before) * 60; });
-  placeRobot();
-  fov.rotation.y = Math.sin(t * 0.9) * 0.22;
-  gyro[0].rotation.x = t * 0.9;
-  gyro[1].rotation.y = t * 1.2;
-  gyro[2].rotation.x = gyro[2].rotation.y = t * 0.7;
-  gem.rotation.y = t * 1.5;
-  rings.forEach((r, i) => r.scale.setScalar(1 + Math.sin(t * 2 + i * 2) * 0.09));
-  dust.rotation.y = t * 0.018;
+  if (!paused) {
+    tree.geometry.setDrawRange(0, Math.floor(Math.min(1, (t % 9) / 3.5) * treePoints.length / 2) * 2);
+    // The robot keeps replaying the covered path, resting at the current position.
+    travelled = Math.min(1, (t % 8) / 5.5);
+    wheels.forEach(w => { w.rotation.x += dt * 9; });
+    placeRobot();
+    fov.rotation.y = Math.sin(t * 2.4) * 0.6;
+    gyro[0].rotation.x = t * 2;
+    gyro[1].rotation.y = t * 2.6;
+    gyro[2].rotation.x = gyro[2].rotation.y = t * 1.6;
+    gem.rotation.y = t * 3;
+    rings.forEach((r, i) => { r.scale.setScalar(1.3 + Math.sin(t * 3 + i * 2) * 0.35); r.position.y = 0.6 + Math.sin(t * 2 + i) * 0.35; });
+    dust.rotation.y = t * 0.09;
+    animateFx(t);
+  }
   render();
 }
 // Without motion: jump straight to the viewpoint and draw one frame.
@@ -352,6 +484,7 @@ new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilt
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 if (reduced) {
+  fx.visible = false;
   still();
   addEventListener('scroll', still, { passive: true });
 } else {
@@ -368,4 +501,17 @@ if (!reduced && matchMedia('(pointer: fine)').matches) {
     });
     card.addEventListener('pointerleave', () => { card.style.transform = ''; });
   });
+}
+
+// ---------- pause button ----------
+if (!reduced) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'pause';
+  button.textContent = 'Pause animation';
+  button.addEventListener('click', () => {
+    paused = !paused;
+    button.textContent = paused ? 'Play animation' : 'Pause animation';
+  });
+  document.body.appendChild(button);
 }
